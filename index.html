@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SolarTrack Pro — Real-Time Telemetry & Digital Twin</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg-dark: #070d19;
@@ -42,7 +43,6 @@
       gap: 20px;
     }
 
-    /* Header & Connection Bar */
     header {
       display: flex;
       flex-wrap: wrap;
@@ -163,7 +163,6 @@
       color: white;
     }
 
-    /* Main Grid Layout */
     .main-grid {
       display: grid;
       grid-template-columns: 1.45fr 1fr;
@@ -198,7 +197,6 @@
       font-weight: 700;
     }
 
-    /* Visual Simulation Canvas */
     .twin-stage {
       width: 100%;
       background: linear-gradient(180deg, #0b1528 0%, #10213e 78%, #0c172a 78%, #070d19 100%);
@@ -245,7 +243,6 @@
       color: var(--accent-cyan);
     }
 
-    /* Right Column Controls & Sensors */
     .right-col {
       display: flex;
       flex-direction: column;
@@ -307,7 +304,6 @@
       justify-content: space-between;
     }
 
-    /* Mode & Manual Control */
     .mode-switch {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -375,7 +371,7 @@
       <div class="brand-icon">☀️</div>
       <div>
         <h1>SolarTrack Pro</h1>
-        <span>Real-Time Digital Twin & Dual-LDR Telemetry</span>
+        <span>Cloud Digital Twin & Dual-LDR Telemetry</span>
       </div>
     </div>
 
@@ -384,8 +380,8 @@
         <div class="dot" id="connDot"></div>
         <span id="connText">Terputus</span>
       </div>
-      <input type="text" id="espIp" class="ip-input" placeholder="IP ESP32 (mis. 192.168.1.15)">
-      <button class="btn-primary" onclick="saveAndConnect()">Hubungkan</button>
+      <input type="password" id="mqttPassInput" class="ip-input" placeholder="Password EMQX Cloud">
+      <button class="btn-primary" onclick="connectFromInput()">Hubungkan</button>
       <button class="btn-demo" id="btnDemo" onclick="toggleDemo()">Mode Simulasi</button>
     </div>
   </header>
@@ -419,62 +415,46 @@
             </linearGradient>
           </defs>
 
-          <!-- Lintasan Orbit Matahari (Timur -> Barat) -->
           <path d="M 80 250 A 220 200 0 0 1 520 250" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="6 6"/>
 
-          <!-- Label Arah Mata Angin -->
           <text x="55" y="275" fill="#94a3b8" font-size="12" font-weight="700">TIMUR (0°)</text>
           <text x="300" y="32" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">ZENITH (90°)</text>
           <text x="485" y="275" fill="#94a3b8" font-size="12" font-weight="700">BARAT (180°)</text>
 
-          <!-- Sorotan Cahaya Matahari ke Pusat Panel -->
           <polygon id="sunBeam" points="300,50 230,235 370,235" fill="url(#beamGrad)"/>
 
-          <!-- Matahari Dinamis (Mengikuti dominasi cahaya sensor) -->
           <g id="sunGroup" transform="translate(300, 50)">
             <circle cx="0" cy="0" r="46" fill="url(#sunGlow)"/>
             <circle cx="0" cy="0" r="16" fill="#fef08a"/>
             <circle cx="0" cy="0" r="12" fill="#facc15"/>
           </g>
 
-          <!-- Garis Referensi Sudut Vertikal -->
           <line x1="300" y1="155" x2="300" y2="235" stroke="#475569" stroke-width="1" stroke-dasharray="3 3"/>
 
-          <!-- Tiang Penyangga Statis -->
           <rect x="292" y="235" width="16" height="65" rx="3" fill="#475569"/>
           <polygon points="270,300 330,300 340,312 260,312" fill="#334155"/>
 
-          <!-- RAKITAN PANEL SURYA BERPUTAR (Pivot di x=300, y=235) -->
           <g id="panelPivot" transform="translate(300, 235)">
             <g id="panelRotator" class="smooth-motion" transform="rotate(0)">
-              <!-- Bracket Belakang -->
               <rect x="-14" y="-12" width="28" height="14" rx="3" fill="#64748b"/>
-
-              <!-- Frame Panel Surya -->
               <rect x="-95" y="-22" width="190" height="12" rx="4" fill="#cbd5e1"/>
-              <!-- Permukaan Sel PV -->
               <rect x="-91" y="-20" width="182" height="7" rx="2" fill="url(#panelGrad)"/>
 
-              <!-- Garis Grid Sel Surya -->
               <line x1="-45" y1="-20" x2="-45" y2="-13" stroke="#38bdf8" stroke-width="0.8" opacity="0.6"/>
               <line x1="0" y1="-20" x2="0" y2="-13" stroke="#38bdf8" stroke-width="0.8" opacity="0.6"/>
               <line x1="45" y1="-20" x2="45" y2="-13" stroke="#38bdf8" stroke-width="0.8" opacity="0.6"/>
 
-              <!-- Sensor LDR Timur (Kiri) & Barat (Kanan) -->
               <rect x="-92" y="-28" width="8" height="6" rx="1" fill="#f59e0b"/>
               <rect x="84" y="-28" width="8" height="6" rx="1" fill="#f59e0b"/>
 
-              <!-- Garis Tegak Lurus Panel (Normal Vector) -->
               <line x1="0" y1="-22" x2="0" y2="-65" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3"/>
               <polygon points="0,-72 -4,-63 4,-63" fill="#34d399"/>
             </g>
-            <!-- Poros Servo -->
             <circle cx="0" cy="0" r="7" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
           </g>
         </svg>
       </div>
 
-      <!-- Telemetry Ringkas -->
       <div class="telemetry-strip">
         <div class="mini-stat">
           <div class="label">Sudut Kemiringan</div>
@@ -493,7 +473,6 @@
 
     <!-- RIGHT: SENSOR & CONTROL -->
     <div class="right-col">
-      <!-- Sensor Intensitas -->
       <div class="card">
         <div class="card-header">
           <span class="card-title">Pembacaan Sensor LDR</span>
@@ -526,7 +505,6 @@
         </div>
       </div>
 
-      <!-- Kontrol Mode -->
       <div class="card">
         <div class="card-header">
           <span class="card-title">Kontrol Aktuator</span>
@@ -553,7 +531,7 @@
 
         <div class="system-banner">
           <span style="color: var(--text-muted);">Status:</span>
-          <strong id="sysStatus" style="color: var(--accent-cyan); text-align: right;">Menunggu koneksi...</strong>
+          <strong id="sysStatus" style="color: var(--accent-cyan); text-align: right;">Menunggu koneksi EMQX...</strong>
         </div>
       </div>
     </div>
@@ -562,40 +540,31 @@
 </div>
 
 <script>
-  let espIp = localStorage.getItem('solar_esp_ip') || '192.168.1.100';
-  document.getElementById('espIp').value = espIp;
+  // Konfigurasi EMQX Cloud Serverless (WSS)
+  const MQTT_URL  = 'wss://x524b22c.ala.asia-southeast1.emqxsl.com:8084/mqtt';
+  const MQTT_USER = 'Embeddedsystem';
+  // Opsional: isi password di bawah jika ingin otomatis terhubung tanpa mengetik di kotak input
+  const DEFAULT_MQTT_PASS = '';
 
+  const TOPIC_TELEMETRY = 'solartrack/telemetry';
+  const TOPIC_CONTROL   = 'solartrack/control';
+
+  let client = null;
   let isSliding = false;
-  let isFetching = false;
   let demoMode = false;
+  let demoTimer = null;
   let demoSimAngle = 90;
   let demoTick = 0;
 
-  function saveAndConnect() {
-    let val = document.getElementById('espIp').value.trim();
-    val = val.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    if (!val) return;
-    espIp = val;
-    document.getElementById('espIp').value = espIp;
-    localStorage.setItem('solar_esp_ip', espIp);
-    if (demoMode) toggleDemo();
-    fetchTelemetry();
-  }
-
   function setConnState(state, text) {
-    const dot = document.getElementById('connDot');
-    const label = document.getElementById('connText');
-    dot.className = 'dot ' + state;
-    label.innerText = text;
+    document.getElementById('connDot').className = 'dot ' + state;
+    document.getElementById('connText').innerText = text;
   }
 
-  // Memperbarui Visual Digital Twin (Matahari & Kemiringan Panel)
   function updateVisualTwin(angle, lightEast, lightWest) {
-    // 1. Rotasi Panel: sudut 90° = datar (0 deg rotasi SVG), 0° = miring Timur (-75 deg), 180° = miring Barat (+75 deg)
     const visualTilt = ((angle - 90) / 90) * 75;
     document.getElementById('panelRotator').setAttribute('transform', `rotate(${visualTilt.toFixed(1)})`);
 
-    // 2. Posisi Matahari di lintasan busur berdasarkan dominasi cahaya Timur vs Barat
     let sunRatio = 0.5;
     const totalLight = lightEast + lightWest;
     if (totalLight > 5) {
@@ -607,8 +576,6 @@
     const sunY = 250 - 200 * Math.sin(arcTheta);
 
     document.getElementById('sunGroup').setAttribute('transform', `translate(${sunX.toFixed(1)}, ${sunY.toFixed(1)})`);
-
-    // 3. Arah Sorotan Cahaya dari Matahari ke Panel
     document.getElementById('sunBeam').setAttribute('points', `${sunX.toFixed(1)},${sunY.toFixed(1)} 225,235 375,235`);
   }
 
@@ -643,40 +610,64 @@
     updateVisualTwin(data.angle, data.lightEast, data.lightWest);
   }
 
-  async function fetchTelemetry() {
-    if (demoMode) {
-      runDemoStep();
+  function connectFromInput() {
+    const pass = document.getElementById('mqttPassInput').value.trim();
+    if (!pass) {
+      document.getElementById('sysStatus').innerText = 'Masukkan password EMQX terlebih dahulu';
       return;
     }
+    localStorage.setItem('emqx_pass', pass);
+    if (demoMode) toggleDemo();
+    connectMQTT(pass);
+  }
 
-    if (isFetching) return;
-    isFetching = true;
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1200);
-
-    try {
-      const res = await fetch(`http://${espIp}/data`, { signal: controller.signal });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      setConnState('online', 'Terhubung (' + espIp + ')');
-      renderUI(data);
-    } catch (err) {
-      setConnState('', 'Offline / Cek IP');
-      if (location.protocol === 'https:') {
-        document.getElementById('sysStatus').innerText = 'Cek IP / Izinkan Insecure content';
-      }
-    } finally {
-      clearTimeout(timeout);
-      isFetching = false;
+  function connectMQTT(password) {
+    if (client) {
+      client.end(true);
     }
+
+    setConnState('', 'Menghubungkan...');
+    const clientId = 'SolarWeb-' + Math.random().toString(16).substring(2, 10);
+
+    client = mqtt.connect(MQTT_URL, {
+      clientId: clientId,
+      username: MQTT_USER,
+      password: password,
+      clean: true,
+      connectTimeout: 8000,
+      reconnectPeriod: 3000
+    });
+
+    client.on('connect', () => {
+      setConnState('online', 'Terhubung (Cloud)');
+      document.getElementById('sysStatus').innerText = 'Menunggu data dari ESP32...';
+      client.subscribe(TOPIC_TELEMETRY);
+    });
+
+    client.on('message', (topic, message) => {
+      if (demoMode || topic !== TOPIC_TELEMETRY) return;
+      try {
+        const data = JSON.parse(message.toString());
+        renderUI(data);
+      } catch (e) {
+        console.error('JSON tidak valid:', e);
+      }
+    });
+
+    client.on('error', (err) => {
+      setConnState('', 'Gagal Autentikasi / Koneksi');
+      document.getElementById('sysStatus').innerText = 'Cek password EMQX & internet';
+      console.error('MQTT error:', err);
+    });
+
+    client.on('offline', () => {
+      if (!demoMode) setConnState('', 'Offline / Reconnecting...');
+    });
   }
 
   function setMode(mode) {
-    if (demoMode) return;
-    fetch(`http://${espIp}/mode?set=${mode}`)
-      .then(() => fetchTelemetry())
-      .catch(() => setConnState('', 'Gagal ubah mode'));
+    if (demoMode || !client || !client.connected) return;
+    client.publish(TOPIC_CONTROL, `mode:${mode}`);
   }
 
   function onSlide(val) {
@@ -690,16 +681,10 @@
   }
 
   function sendServo(val) {
-    if (demoMode) {
-      isSliding = false;
-      return;
+    if (!demoMode && client && client.connected) {
+      client.publish(TOPIC_CONTROL, `servo:${val}`);
     }
-    fetch(`http://${espIp}/setServo?us=${val}`)
-      .then(() => fetchTelemetry())
-      .catch(() => setConnState('', 'Gagal kirim perintah'))
-      .finally(() => {
-        isSliding = false;
-      });
+    setTimeout(() => { isSliding = false; }, 150);
   }
 
   function toggleDemo() {
@@ -707,10 +692,17 @@
     const btn = document.getElementById('btnDemo');
     btn.className = demoMode ? 'btn-demo active' : 'btn-demo';
     btn.innerText = demoMode ? 'Matikan Simulasi' : 'Mode Simulasi';
+
     if (demoMode) {
       setConnState('demo', 'Mode Simulasi Aktif');
+      demoTimer = setInterval(runDemoStep, 250);
     } else {
-      fetchTelemetry();
+      clearInterval(demoTimer);
+      if (client && client.connected) {
+        setConnState('online', 'Terhubung (Cloud)');
+      } else {
+        setConnState('', 'Terputus');
+      }
     }
   }
 
@@ -739,9 +731,12 @@
     });
   }
 
-  // Polling real-time setiap 250ms (4x per detik) tanpa menumpuk request
-  setInterval(fetchTelemetry, 250);
-  fetchTelemetry();
+  // Otomatis sambungkan jika ada password default atau tersimpan di browser
+  const savedPass = DEFAULT_MQTT_PASS || localStorage.getItem('emqx_pass') || '';
+  if (savedPass) {
+    document.getElementById('mqttPassInput').value = savedPass;
+    connectMQTT(savedPass);
+  }
 </script>
 
 </body>
