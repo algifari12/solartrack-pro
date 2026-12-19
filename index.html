@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SolarTrack Pro — Real-Time Telemetry & Digital Twin</title>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg-dark: #070d19;
@@ -213,7 +213,7 @@
     }
 
     .smooth-motion {
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.45s ease-out;
     }
 
     .telemetry-strip {
@@ -417,9 +417,9 @@
 
           <path d="M 80 250 A 220 200 0 0 1 520 250" fill="none" stroke="#334155" stroke-width="1.5" stroke-dasharray="6 6"/>
 
-          <text x="55" y="275" fill="#94a3b8" font-size="12" font-weight="700">TIMUR (0°)</text>
-          <text x="300" y="32" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">ZENITH (90°)</text>
-          <text x="485" y="275" fill="#94a3b8" font-size="12" font-weight="700">BARAT (180°)</text>
+          <text x="55" y="275" fill="#94a3b8" font-size="12" font-weight="700">TIMUR</text>
+          <text x="300" y="32" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">ZENITH</text>
+          <text x="485" y="275" fill="#94a3b8" font-size="12" font-weight="700">BARAT</text>
 
           <polygon id="sunBeam" points="300,50 230,235 370,235" fill="url(#beamGrad)"/>
 
@@ -458,11 +458,11 @@
       <div class="telemetry-strip">
         <div class="mini-stat">
           <div class="label">Sudut Kemiringan</div>
-          <div class="val" id="angleVal" style="color: var(--accent-emerald);">90°</div>
+          <div class="val" id="angleVal" style="color: var(--accent-emerald);">73°</div>
         </div>
         <div class="mini-stat">
           <div class="label">Sinyal PWM Servo</div>
-          <div class="val" id="pulseVal">1300 µs</div>
+          <div class="val" id="pulseVal">1200 µs</div>
         </div>
         <div class="mini-stat">
           <div class="label">Selisih Cahaya</div>
@@ -518,14 +518,14 @@
         <div class="slider-panel disabled" id="manualBox">
           <div style="display:flex; justify-content:space-between; font-size:0.85rem;">
             <span>Target Posisi Servo</span>
-            <strong id="sliderLabel" style="color: var(--accent-emerald);">1300 µs (90°)</strong>
+            <strong id="sliderLabel" style="color: var(--accent-emerald);">1200 µs (73°)</strong>
           </div>
-          <input type="range" id="servoSlider" min="750" max="1850" step="10" value="1300"
-                 oninput="onSlide(this.value)" onchange="sendServo(this.value)">
+          <input type="range" id="servoSlider" min="850" max="1550" step="5" value="1200"
+                 oninput="onSlide(this.value); sendServo(this.value, false)" onchange="sendServo(this.value)">
           <div style="display:flex; justify-content:space-between; font-size:0.75rem; color:var(--text-muted);">
-            <span>Timur (750 µs)</span>
-            <span>Tengah (1300 µs)</span>
-            <span>Barat (1850 µs)</span>
+            <span>Timur (850 µs)</span>
+            <span>Tengah (1200 µs)</span>
+            <span>Barat (1550 µs)</span>
           </div>
         </div>
 
@@ -549,11 +549,21 @@
   const TOPIC_TELEMETRY = 'solartrack/telemetry';
   const TOPIC_CONTROL   = 'solartrack/control';
 
+  // Batas servo - HARUS sama dengan firmware ESP32
+  const SERVO_MIN_US = 850,  SERVO_MAX_US = 1550;
+  const ANGLE_MIN    = 16,   ANGLE_MAX    = 130;
+  const usToAngle = us => Math.round(ANGLE_MIN + (us - SERVO_MIN_US) * (ANGLE_MAX - ANGLE_MIN) / (SERVO_MAX_US - SERVO_MIN_US));
+  const angleToUs = a  => Math.round(SERVO_MIN_US + (a - ANGLE_MIN) * (SERVO_MAX_US - SERVO_MIN_US) / (ANGLE_MAX - ANGLE_MIN));
+
+  let lastMode = null;
+  let lastTelemetryAt = 0;
+  let lastServoSend = 0;
+
   let client = null;
   let isSliding = false;
   let demoMode = false;
   let demoTimer = null;
-  let demoSimAngle = 90;
+  let demoSimAngle = 73;
   let demoTick = 0;
 
   function setConnState(state, text) {
@@ -562,8 +572,8 @@
   }
 
   function updateVisualTwin(angle, lightEast, lightWest) {
-    const visualTilt = ((angle - 90) / 90) * 75;
-    document.getElementById('panelRotator').setAttribute('transform', `rotate(${visualTilt.toFixed(1)})`);
+    const visualTilt = ((angle - ANGLE_MIN) / (ANGLE_MAX - ANGLE_MIN)) * 150 - 75;
+    document.getElementById('panelRotator').style.transform = `rotate(${visualTilt.toFixed(1)}deg)`;
 
     let sunRatio = 0.5;
     const totalLight = lightEast + lightWest;
@@ -602,10 +612,14 @@
     document.getElementById('btnManual').className = !isAuto ? 'mode-btn active' : 'mode-btn';
     document.getElementById('manualBox').className = isAuto ? 'slider-panel disabled' : 'slider-panel';
 
-    if (!isSliding) {
+    // Slider hanya disinkronkan saat mode auto atau saat baru pindah mode,
+    // agar tidak "loncat balik" ketika servo masih bergerak menuju target manual.
+    if ((isAuto || lastMode !== data.mode) && !isSliding) {
       document.getElementById('servoSlider').value = data.us;
       document.getElementById('sliderLabel').innerText = `${data.us} µs (${data.angle}°)`;
     }
+    lastMode = data.mode;
+    lastTelemetryAt = Date.now();
 
     updateVisualTwin(data.angle, data.lightEast, data.lightWest);
   }
@@ -672,7 +686,7 @@
 
   function onSlide(val) {
     isSliding = true;
-    const deg = Math.round(((val - 750) * 180) / (1850 - 750));
+    const deg = usToAngle(Number(val));
     document.getElementById('sliderLabel').innerText = `${val} µs (${deg}°)`;
     if (demoMode) {
       demoSimAngle = deg;
@@ -680,11 +694,16 @@
     }
   }
 
-  function sendServo(val) {
+  // force=false: dipanggil saat slider digeser (dibatasi tiap 150 ms)
+  // force=true : dipanggil saat slider dilepas (selalu terkirim)
+  function sendServo(val, force = true) {
+    const now = Date.now();
+    if (!force && now - lastServoSend < 150) return;
+    lastServoSend = now;
     if (!demoMode && client && client.connected) {
       client.publish(TOPIC_CONTROL, `servo:${val}`);
     }
-    setTimeout(() => { isSliding = false; }, 150);
+    if (force) setTimeout(() => { isSliding = false; }, 150);
   }
 
   function toggleDemo() {
@@ -711,11 +730,11 @@
     const sunWave = Math.sin(demoTick);
     const east = Math.round(50 - sunWave * 42);
     const west = Math.round(50 + sunWave * 42);
-    const targetAngle = Math.round(90 + sunWave * 75);
+    const targetAngle = Math.round(73 + sunWave * 55);
     demoSimAngle += (targetAngle - demoSimAngle) * 0.25;
 
     const currentDeg = Math.round(demoSimAngle);
-    const currentUs = Math.round(750 + (currentDeg / 180) * 1100);
+    const currentUs = angleToUs(currentDeg);
     const now = new Date().toTimeString().split(' ')[0];
 
     renderUI({
@@ -730,6 +749,13 @@
       status: sunWave > 0.1 ? `Mengejar Barat (${currentDeg}°)` : sunWave < -0.1 ? `Mengejar Timur (${currentDeg}°)` : `Terkunci Optimal (${currentDeg}°)`
     });
   }
+
+  // Peringatan jika ESP32 berhenti mengirim data
+  setInterval(() => {
+    if (!demoMode && client && client.connected && lastTelemetryAt && Date.now() - lastTelemetryAt > 4000) {
+      document.getElementById('sysStatus').innerText = 'ESP32 tidak mengirim data (cek daya / WiFi)';
+    }
+  }, 1000);
 
   // Otomatis sambungkan jika ada password default atau tersimpan di browser
   const savedPass = DEFAULT_MQTT_PASS || localStorage.getItem('emqx_pass') || '';
